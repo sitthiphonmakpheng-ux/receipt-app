@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>โปรแกรมสร้างใบเสร็จ - Hydraulic Receipt App</title>
+    
+    <!-- React and ReactDOM -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+    
+    <!-- Babel for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- html2pdf -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+
+    <!-- Google Fonts (Sarabun) -->
+    <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+    <style>
+        body {
+            font-family: 'Sarabun', sans-serif;
+            background-color: #f3f4f6;
+        }
+        
+        /* A4 Paper Styling */
+        .a4-page {
+            width: 210mm;
+            min-height: 297mm;
+            padding: 20mm;
+            margin: 0 auto;
+            background: white;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+            position: relative;
+        }
+
+        /* Print Specific Styles */
+        @media print {
+            @page {
+                size: A4;
+                margin: 0;
+            }
+            body {
+                background-color: white;
+                margin: 0;
+                padding: 0;
+            }
+            .no-print {
+                display: none !important;
+            }
+            .a4-page {
+                width: 100%;
+                margin: 0;
+                box-shadow: none;
+                border: none;
+                padding: 15mm;
+            }
+            input, textarea {
+                border: none !important;
+                background: transparent !important;
+                resize: none;
+                padding: 0 !important;
+            }
+            /* Hide placeholders on print */
+            ::placeholder { color: transparent; }
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        // --- Icons (SVG Components to avoid dependencies) ---
+        const Plus = ({size=24}) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>;
+        const Trash2 = ({size=24}) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg>;
+        const Printer = ({size=24}) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>;
+        const FileText = ({size=24}) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>;
+        const Settings = ({size=24}) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>;
+        const Download = ({size=24}) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>;
+        const ExternalLink = ({size=24}) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>;
+
+
+        // --- Utility Function: Thai Baht Text Conversion ---
+        const thaiNumberToText = (number) => {
+            const txtNumArr = ["ศูนย์", "หนึ่ง", "สอง", "สาม", "สี่", "ห้า", "หก", "เจ็ด", "แปด", "เก้า"];
+            const txtDigitArr = ["", "สิบ", "ร้อย", "พัน", "หมื่น", "แสน", "ล้าน"];
+            
+            number = parseFloat(number).toFixed(2);
+            let BahtText = "";
+            let [baht, satang] = number.toString().split(".");
+            
+            if (baht.length > 13) return "จำนวนเงินมากเกินไป";
+
+            // Process Baht
+            for (let i = 0; i < baht.length; i++) {
+                let n = parseInt(baht[i]);
+                let digit = baht.length - i - 1; // Position from right (0-index)
+                
+                if (n !== 0) {
+                    if (digit % 6 === 1 && n === 1 && baht.length > digit + 1) { 
+                        BahtText += "เอ็ด"; 
+                    } else if (digit % 6 === 1 && n === 2) {
+                        BahtText += "ยี่";
+                    } else if (digit % 6 !== 1 || n !== 1) {
+                        BahtText += txtNumArr[n];
+                    }
+                    BahtText += txtDigitArr[digit % 6];
+                } else if (digit === 6 && baht.length > 7) { 
+                    BahtText += "ล้าน";
+                }
+            }
+            
+            BahtText = BahtText.replace("หนึ่งสิบ", "สิบ");
+            BahtText = BahtText.replace("ผลลัพธ์สิบหนึ่ง", "สิบเอ็ด"); 
+            if(baht === "0") BahtText = "ศูนย์";
+            
+            BahtText += "บาท";
+
+            if (satang === "00") {
+                BahtText += "ถ้วน";
+            } else {
+                let s1 = parseInt(satang[0]);
+                let s2 = parseInt(satang[1]);
+                
+                if (s1 > 0) {
+                    if (s1 === 1) BahtText += ""; 
+                    else if (s1 === 2) BahtText += "ยี่";
+                    else BahtText += txtNumArr[s1];
+                    BahtText += "สิบ";
+                }
+                
+                if (s2 > 0) {
+                    if (s1 > 0 && s2 === 1) BahtText += "เอ็ด";
+                    else BahtText += txtNumArr[s2];
+                }
+                BahtText += "สตางค์";
+            }
+
+            return BahtText;
+        }
+
+        const App = () => {
+            // --- State ---
+            const [shopInfo, setShopInfo] = useState({
+                name: "บริษัท เอสแอนด์เอส โปรทีม จำกัด",
+                address: "88/87 ม.5 ถ.เลี่ยงเมือง ต.มะขามเตี้ย อ.เมืองสุราษฎร์ธานี จ.สุราษฎร์ธานี 84000",
+                taxId: "0845559002898",
+                phone: "0615620593",
+                logoText: "S&S" 
+            });
+
+            const [customerInfo, setCustomerInfo] = useState({
+                name: "บริษัท ลูกค้าตัวอย่าง จำกัด",
+                address: "123 ถนนสุขุมวิท แขวงคลองเตย เขตคลองเตย กรุงเทพฯ 10110",
+                taxId: "0105555555555",
+            });
+
+            const [docInfo, setDocInfo] = useState({
+                no: "INV-256811001",
+                date: new Date().toISOString().split('T')[0],
+                paymentTerms: "เงินสด / Cash"
+            });
+
+            const [items, setItems] = useState([
+                { id: 1, name: "สายไฮดรอลิค 2 ชั้น 1/2 นิ้ว (R2AT)", qty: 2, price: 450 },
+                { id: 2, name: "ข้อต่อตรงเกลียวนอก 1/2 (NPT)", qty: 4, price: 120 },
+                { id: 3, name: "ค่าบริการอัดสาย", qty: 2, price: 50 },
+            ]);
+
+            const [vatRate, setVatRate] = useState(7);
+            const [includeVat, setIncludeVat] = useState(true);
+            const [isPrinting, setIsPrinting] = useState(false);
+
+            // --- Calculations ---
+            const subtotal = items.reduce((sum, item) => sum + (parseFloat(item.qty || 0) * parseFloat(item.price || 0)), 0);
+            const vatAmount = includeVat ? subtotal * (vatRate / 100) : 0;
+            const grandTotal = subtotal + vatAmount;
+            const thaiText = thaiNumberToText(grandTotal);
+
+            // --- Handlers ---
+            
+            // Method 1: New Window Popup (Most Robust for Printing)
+            const handlePrintPopup = () => {
+                const originalContent = document.querySelector('.a4-page');
+                if (!originalContent) return;
+                
+                const content = originalContent.cloneNode(true);
+                
+                const inputs = originalContent.querySelectorAll('input');
+                const clonedInputs = content.querySelectorAll('input');
+                inputs.forEach((input, i) => {
+                    clonedInputs[i].setAttribute('value', input.value);
+                });
+
+                const textareas = originalContent.querySelectorAll('textarea');
+                const clonedTextareas = content.querySelectorAll('textarea');
+                textareas.forEach((textarea, i) => {
+                    clonedTextareas[i].innerHTML = textarea.value;
+                });
+
+                const printWindow = window.open('', '_blank');
+                if (!printWindow) {
+                    alert("Pop-up ถูกบล็อก! กรุณาอนุญาตให้เว็บไซต์นี้เปิด Pop-up ที่มุมขวาบนของเบราว์เซอร์");
+                    return;
+                }
+
+                printWindow.document.write(`
+                    <html>
+                        <head>
+                            <title>ใบเสร็จรับเงิน - ${docInfo.no}</title>
+                            <script src="https://cdn.tailwindcss.com"><\/script>
+                            <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+                            <style>
+                                body { font-family: 'Sarabun', sans-serif; -webkit-print-color-adjust: exact; background: #f3f4f6; padding: 20px; }
+                                .a4-page { width: 210mm; min-height: 297mm; margin: 0 auto; background: white; padding: 20mm; position: relative; }
+                                input, textarea { border: none; background: transparent; resize: none; width: 100%; font-family: 'Sarabun', sans-serif; }
+                                ::placeholder { color: transparent; }
+                                @media print {
+                                    @page { size: A4; margin: 0; }
+                                    body { margin: 0; padding: 0; background: white; }
+                                    .a4-page { width: 100%; box-shadow: none; border: none; padding: 15mm; margin: 0; }
+                                }
+                            </style>
+                        </head>
+                        <body onload="setTimeout(function(){ window.print(); }, 1000)">
+                            ${content.outerHTML}
+                        </body>
+                    </html>
+                `);
+                printWindow.document.close();
+            };
+
+            // Method 2: Download PDF directly
+            const handleDownloadPDF = () => {
+                setIsPrinting(true);
+                const element = document.querySelector('.a4-page');
+                if (!window.html2pdf) {
+                    alert('กำลังโหลดส่วนเสริม PDF... กรุณารอสักครู่แล้วกดใหม่');
+                    setIsPrinting(false);
+                    return;
+                }
+                
+                const opt = {
+                    margin: 0,
+                    filename: `Invoice-${docInfo.no}.pdf`,
+                    image: { type: 'jpeg', quality: 0.98 },
+                    html2canvas: { scale: 2, useCORS: true, scrollY: 0 },
+                    jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+                };
+
+                window.html2pdf().set(opt).from(element).save().then(() => {
+                    setIsPrinting(false);
+                });
+            };
+
+            const addItem = () => {
+                const newItem = {
+                    id: Date.now(),
+                    name: "รายการใหม่",
+                    qty: 1,
+                    price: 0
+                };
+                setItems([...items, newItem]);
+            };
+
+            const updateItem = (id, field, value) => {
+                setItems(items.map(item => 
+                    item.id === id ? { ...item, [field]: value } : item
+                ));
+            };
+
+            const removeItem = (id) => {
+                setItems(items.filter(item => item.id !== id));
+            };
+
+            return (
+                <div className="flex flex-col lg:flex-row min-h-screen font-sans bg-gray-100 text-gray-900">
+                    
+                    {/* --- Editor Sidebar (Left) --- */}
+                    <div className="w-full lg:w-96 bg-gray-800 text-white p-6 overflow-y-auto h-screen sticky top-0 no-print shadow-2xl z-10">
+                        <h2 className="text-xl font-bold mb-6 flex items-center gap-2 text-blue-400">
+                            <Settings size={20} /> ตั้งค่าใบเสร็จ
+                        </h2>
+
+                        <div className="space-y-6">
+                            {/* Shop Info */}
+                            <section>
+                                <h3 className="text-sm uppercase tracking-wider text-gray-400 mb-2 font-semibold">ข้อมูลร้านค้า</h3>
+                                <div className="space-y-2">
+                                    <input className="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-sm focus:border-blue-500 outline-none" 
+                                        placeholder="ชื่อร้าน" value={shopInfo.name} onChange={e => setShopInfo({...shopInfo, name: e.target.value})} />
+                                    <textarea className="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-sm focus:border-blue-500 outline-none" 
+                                        rows="2" placeholder="ที่อยู่" value={shopInfo.address} onChange={e => setShopInfo({...shopInfo, address: e.target.value})} />
+                                    <input className="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-sm focus:border-blue-500 outline-none" 
+                                        placeholder="เลขผู้เสียภาษี" value={shopInfo.taxId} onChange={e => setShopInfo({...shopInfo, taxId: e.target.value})} />
+                                    <input className="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-sm focus:border-blue-500 outline-none" 
+                                        placeholder="เบอร์โทร" value={shopInfo.phone} onChange={e => setShopInfo({...shopInfo, phone: e.target.value})} />
+                                </div>
+                            </section>
+
+                            <hr className="border-gray-600"/>
+
+                            {/* Customer Info */}
+                            <section>
+                                <h3 className="text-sm uppercase tracking-wider text-gray-400 mb-2 font-semibold">ข้อมูลลูกค้า</h3>
+                                <div className="space-y-2">
+                                    <input className="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-sm focus:border-blue-500 outline-none" 
+                                        placeholder="ชื่อลูกค้า" value={customerInfo.name} onChange={e => setCustomerInfo({...customerInfo, name: e.target.value})} />
+                                    <textarea className="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-sm focus:border-blue-500 outline-none" 
+                                        rows="2" placeholder="ที่อยู่ลูกค้า" value={customerInfo.address} onChange={e => setCustomerInfo({...customerInfo, address: e.target.value})} />
+                                    <input className="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-sm focus:border-blue-500 outline-none" 
+                                        placeholder="เลขผู้เสียภาษีลูกค้า" value={customerInfo.taxId} onChange={e => setCustomerInfo({...customerInfo, taxId: e.target.value})} />
+                                </div>
+                            </section>
+
+                            <hr className="border-gray-600"/>
+
+                                {/* Doc Info */}
+                                <section>
+                                <h3 className="text-sm uppercase tracking-wider text-gray-400 mb-2 font-semibold">เลขที่เอกสาร</h3>
+                                <div className="space-y-2">
+                                    <input className="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-sm focus:border-blue-500 outline-none" 
+                                        placeholder="เลขที่ใบเสร็จ" value={docInfo.no} onChange={e => setDocInfo({...docInfo, no: e.target.value})} />
+                                    <input type="date" className="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-sm focus:border-blue-500 outline-none" 
+                                        value={docInfo.date} onChange={e => setDocInfo({...docInfo, date: e.target.value})} />
+                                </div>
+                            </section>
+
+                            <hr className="border-gray-600"/>
+
+                            {/* Settings */}
+                            <section>
+                                <div className="flex items-center justify-between mb-2">
+                                    <span className="text-sm">คิดภาษีมูลค่าเพิ่ม (VAT 7%)</span>
+                                    <input type="checkbox" checked={includeVat} onChange={e => setIncludeVat(e.target.checked)} className="h-4 w-4" />
+                                </div>
+                            </section>
+                            
+                            <div className="space-y-3 pt-2">
+                                <button 
+                                    type="button"
+                                    onClick={handlePrintPopup} 
+                                    className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded flex items-center justify-center gap-2 transition shadow-lg cursor-pointer"
+                                >
+                                    <ExternalLink size={20} /> เปิดหน้าต่างพิมพ์ (Pop-up)
+                                </button>
+
+                                <button 
+                                    type="button"
+                                    onClick={handleDownloadPDF} 
+                                    disabled={isPrinting}
+                                    className={`w-full ${isPrinting ? 'bg-gray-500' : 'bg-green-600 hover:bg-green-700'} text-white font-bold py-3 px-4 rounded flex items-center justify-center gap-2 transition shadow-lg cursor-pointer`}
+                                >
+                                    <Download size={20} /> {isPrinting ? 'กำลังสร้างไฟล์...' : 'ดาวน์โหลด PDF (แนะนำ)'}
+                                </button>
+                            </div>
+                            
+                            <p className="text-xs text-gray-400 text-center mt-2">
+                                *หากปุ่มแรกไม่ทำงาน ให้ใช้ปุ่มสีเขียวเพื่อดาวน์โหลดไฟล์แทน
+                            </p>
+                        </div>
+                    </div>
+
+                    {/* --- Main Content (Preview & Items Editor) --- */}
+                    <div className="flex-1 flex flex-col items-center p-4 lg:p-8 overflow-y-auto">
+                        
+                        {/* Items Editor (Visible only on screen) */}
+                        <div className="w-full max-w-[210mm] bg-white rounded-lg shadow-md p-6 mb-8 no-print text-gray-800">
+                            <h3 className="text-lg font-bold mb-4 flex items-center gap-2 text-gray-700">
+                                <FileText size={20} /> จัดการรายการสินค้า
+                            </h3>
+                            <div className="overflow-x-auto">
+                                <table className="w-full text-sm text-left">
+                                    <thead className="bg-gray-100 text-gray-600 uppercase">
+                                        <tr>
+                                            <th className="px-4 py-2">รายการสินค้า</th>
+                                            <th className="px-4 py-2 w-20">จำนวน</th>
+                                            <th className="px-4 py-2 w-28">ราคา/หน่วย</th>
+                                            <th className="px-4 py-2 w-10"></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y">
+                                        {items.map((item) => (
+                                            <tr key={item.id} className="hover:bg-gray-50">
+                                                <td className="px-2 py-2">
+                                                    <input type="text" className="w-full border rounded px-2 py-1 outline-none focus:border-blue-500"
+                                                        value={item.name} onChange={(e) => updateItem(item.id, 'name', e.target.value)} />
+                                                </td>
+                                                <td className="px-2 py-2">
+                                                    <input type="number" step="any" className="w-full border rounded px-2 py-1 outline-none focus:border-blue-500 text-right"
+                                                        value={item.qty} onChange={(e) => updateItem(item.id, 'qty', e.target.value)} />
+                                                </td>
+                                                <td className="px-2 py-2">
+                                                    <input type="number" className="w-full border rounded px-2 py-1 outline-none focus:border-blue-500 text-right"
+                                                        value={item.price} onChange={(e) => updateItem(item.id, 'price', parseFloat(e.target.value) || 0)} />
+                                                </td>
+                                                <td className="px-2 py-2 text-center">
+                                                    <button onClick={() => removeItem(item.id)} className="text-red-500 hover:text-red-700">
+                                                        <Trash2 size={16} />
+                                                    </button>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                        {items.length < 8 && Array.from({ length: 8 - items.length }).map((_, i) => (
+                                            <tr key={`blank-${i}`}>
+                                                <td className="py-3 text-center">&nbsp;</td>
+                                                <td></td>
+                                                <td></td>
+                                                <td></td>
+                                                <td></td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                            <button onClick={addItem} className="mt-4 bg-green-500 hover:bg-green-600 text-white py-2 px-4 rounded text-sm flex items-center gap-2 transition">
+                                <Plus size={16} /> เพิ่มรายการ
+                            </button>
+                        </div>
+
+                        {/* --- THE RECEIPT (A4 Paper) --- */}
+                        <div className="a4-page text-black relative flex flex-col justify-between">
+                            
+                            {/* Header */}
+                            <div>
+                                <div className="flex justify-between items-start mb-6">
+                                    <div className="flex items-start gap-4 flex-1">
+                                        <div className="w-16 h-16 bg-gray-800 text-white flex items-center justify-center text-xl font-bold rounded shrink-0">
+                                            {shopInfo.logoText}
+                                        </div>
+                                        <div className="flex-1 min-w-0">
+                                            <h1 className="text-xl font-bold text-gray-800 whitespace-nowrap overflow-hidden text-ellipsis">{shopInfo.name}</h1>
+                                            <p className="text-sm text-gray-600 max-w-sm whitespace-pre-line">{shopInfo.address}</p>
+                                            <p className="text-sm text-gray-600 mt-1">
+                                                <span className="font-semibold">เลขประจำตัวผู้เสียภาษี:</span> {shopInfo.taxId} <br/>
+                                                <span className="font-semibold">โทร:</span> {shopInfo.phone}
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <div className="text-right ml-4 shrink-0">
+                                        <h2 className="text-lg font-bold text-gray-700 uppercase mb-2 whitespace-nowrap">ใบกำกับภาษี / ใบเสร็จรับเงิน</h2>
+                                        <div className="text-sm space-y-1">
+                                            <p><span className="font-semibold w-24 inline-block text-gray-600">เลขที่:</span> {docInfo.no}</p>
+                                            <p><span className="font-semibold w-24 inline-block text-gray-600">วันที่:</span> {new Date(docInfo.date).toLocaleDateString('th-TH', { year: 'numeric', month: 'long', day: 'numeric' })}</p>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <hr className="border-2 border-gray-800 mb-6"/>
+
+                                {/* Customer & Info */}
+                                <div className="flex justify-between mb-8">
+                                    <div className="w-[55%]">
+                                        <h3 className="font-bold text-gray-800 border-b border-gray-300 mb-2 pb-1">ลูกค้า (Customer)</h3>
+                                        <p className="font-bold text-lg">{customerInfo.name}</p>
+                                        <p className="text-sm whitespace-pre-line text-gray-700 h-12">{customerInfo.address}</p>
+                                        <p className="text-sm mt-1"><span className="font-semibold">เลขผู้เสียภาษี:</span> {customerInfo.taxId} {customerInfo.branch}</p>
+                                    </div>
+                                    <div className="w-[40%]">
+                                        <h3 className="font-bold text-gray-800 border-b border-gray-300 mb-2 pb-1">เงื่อนไขการชำระเงิน</h3>
+                                        <p className="text-sm"><span className="font-semibold">ชำระโดย:</span> {docInfo.paymentTerms}</p>
+                                    </div>
+                                </div>
+
+                                {/* Items Table */}
+                                <table className="w-full mb-6">
+                                    <thead>
+                                        <tr className="bg-gray-100 border-y border-gray-300 text-sm">
+                                            <th className="py-2 text-center w-12">ลำดับ</th>
+                                            <th className="py-2 text-left pl-4">รายการสินค้า / รายละเอียด</th>
+                                            <th className="py-2 text-right w-24">จำนวน</th>
+                                            <th className="py-2 text-right w-28">ราคา/หน่วย</th>
+                                            <th className="py-2 text-right pr-4 w-32">จำนวนเงิน</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="text-sm text-gray-700 divide-y divide-gray-200">
+                                        {items.map((item, index) => (
+                                            <tr key={item.id}>
+                                                <td className="py-3 text-center align-top">{index + 1}</td>
+                                                <td className="py-3 pl-4 align-top">
+                                                    <span className="font-medium">{item.name}</span>
+                                                </td>
+                                                <td className="py-3 text-right align-top">{item.qty}</td>
+                                                <td className="py-3 text-right align-top">{item.price.toLocaleString('th-TH', {minimumFractionDigits: 2})}</td>
+                                                <td className="py-3 text-right pr-4 font-medium align-top">{(parseFloat(item.qty || 0) * parseFloat(item.price || 0)).toLocaleString('th-TH', {minimumFractionDigits: 2})}</td>
+                                            </tr>
+                                        ))}
+                                        {items.length < 8 && Array.from({ length: 8 - items.length }).map((_, i) => (
+                                            <tr key={`blank-${i}`}>
+                                                <td className="py-3 text-center">&nbsp;</td>
+                                                <td></td>
+                                                <td></td>
+                                                <td></td>
+                                                <td></td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            {/* Footer Summary */}
+                            <div className="mt-auto">
+                                <div className="flex border-t-2 border-gray-800 pt-4">
+                                    {/* Left Side: Text Total & Signature */}
+                                    <div className="flex-1 pr-8 flex flex-col justify-between">
+                                        <div className="bg-gray-100 px-4 py-2 rounded text-sm mb-4">
+                                            <span className="font-bold mr-2">ตัวอักษร:</span> 
+                                            ({thaiText})
+                                        </div>
+                                        
+                                        <div className="flex justify-between mt-8 text-center text-sm">
+                                            <div className="px-4">
+                                                <div className="border-b border-gray-400 w-32 mb-2 h-8"></div>
+                                                <p>ผู้รับวางบิล</p>
+                                                <p className="text-xs text-gray-500">วันที่ ...../...../..........</p>
+                                            </div>
+                                            <div className="px-4">
+                                                <div className="border-b border-gray-400 w-32 mb-2 h-8"></div>
+                                                <p>ผู้รับเงิน</p>
+                                                <p className="text-xs text-gray-500">วันที่ ...../...../..........</p>
+                                            </div>
+                                            <div className="px-4">
+                                                <div className="border-b border-gray-400 w-32 mb-2 h-8"></div>
+                                                <p>ผู้มีอำนาจลงนาม</p>
+                                                <p className="text-xs text-gray-500">วันที่ ...../...../..........</p>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {/* Right Side: Totals */}
+                                    <div className="w-80">
+                                        <div className="flex justify-between mb-2 text-sm">
+                                            <span className="text-gray-600">รวมเงิน</span>
+                                            <span className="font-medium">{subtotal.toLocaleString('th-TH', {minimumFractionDigits: 2})}</span>
+                                        </div>
+                                        {includeVat && (
+                                            <div className="flex justify-between mb-2 text-sm">
+                                                <span className="text-gray-600">ภาษีมูลค่าเพิ่ม 7%</span>
+                                                <span className="font-medium">{vatAmount.toLocaleString('th-TH', {minimumFractionDigits: 2})}</span>
+                                            </div>
+                                        )}
+                                        <div className="flex justify-between pt-2 border-t border-gray-300 mb-2 text-sm items-center">
+                                            <span className="font-bold text-gray-800 whitespace-nowrap">จำนวนเงินทั้งสิ้น</span>
+                                            <span className="font-bold text-blue-800 text-lg whitespace-nowrap">{grandTotal.toLocaleString('th-TH', {minimumFractionDigits: 2})}</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
